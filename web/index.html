@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpiceCraft POS — Restaurant Billing</title>
+  <style>
+    :root {
+      --primary: #ea580c;
+      --primary-dark: #c2410c;
+      --sidebar: #1e293b;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --green: #16a34a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+    #login {
+      position: fixed; inset: 0; background: #0f172a;
+      display: flex; align-items: center; justify-content: center; z-index: 100;
+    }
+    .login-card {
+      background: #fff; padding: 30px; border-radius: 14px; width: 340px;
+      box-shadow: 0 20px 35px rgba(0,0,0,0.25);
+    }
+    .login-card h2 { color: var(--primary); margin-bottom: 6px; }
+    .login-card p { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    input, select {
+      width: 100%; padding: 9px 12px; margin-bottom: 10px;
+      border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+    }
+    .sidebar {
+      width: 220px; background: var(--sidebar); color: #fff; padding: 18px 12px;
+      display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
+    }
+    .brand { font-size: 19px; font-weight: 700; color: #fb923c; padding: 6px 10px 16px; border-bottom: 1px solid #334155; margin-bottom: 8px; }
+    .nav {
+      background: none; border: none; color: #cbd5e1; text-align: left;
+      padding: 11px 12px; border-radius: 8px; cursor: pointer; font-size: 14px;
+    }
+    .nav.active, .nav:hover { background: var(--primary); color: #fff; font-weight: 600; }
+    .main { flex: 1; padding: 20px; overflow-y: auto; }
+    .screen { display: none; }
+    .screen.active { display: block; }
+    .card {
+      background: var(--card); padding: 18px; border-radius: 12px;
+      border: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .btn {
+      background: var(--primary); color: #fff; border: none; padding: 10px 14px;
+      border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 14px;
+    }
+    .btn:hover { background: var(--primary-dark); }
+    .btn-green { background: var(--green); }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
+    .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+    .pos-wrap { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; }
+    .filter-bar { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+    .filter-bar input { margin: 0; flex: 1; min-width: 160px; }
+    .veg-toggle { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--green); cursor: pointer; }
+    .veg-toggle input { width: auto; margin: 0; }
+    .dishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; margin-top: 12px; }
+    .dish {
+      border: 1px solid var(--border); border-radius: 10px; padding: 13px;
+      text-align: center; cursor: pointer; background: #fff; transition: 0.15s;
+    }
+    .dish:hover { border-color: var(--primary); transform: translateY(-2px); }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
+    .veg { background: #16a34a; }
+    .nonveg { background: #dc2626; }
+    .dish small { color: var(--muted); font-size: 11px; }
+    .dish h4 { margin: 5px 0; font-size: 14px; }
+    .dish span { color: var(--primary); font-weight: 700; }
+    .row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { padding: 11px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { background: #f8fafc; color: var(--muted); }
+    #receipt-modal {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6);
+      display: none; align-items: center; justify-content: center; z-index: 200;
+    }
+    .receipt {
+      background: #fff; width: 330px; padding: 22px; border-radius: 10px;
+      font-family: monospace; font-size: 13px;
+    }
+    @media (max-width: 820px) {
+      .pos-wrap { grid-template-columns: 1fr; }
+      .sidebar { width: 175px; }
+    }
+    @media print {
+      body * { visibility: hidden; }
+      #receipt-modal, #receipt-modal * { visibility: visible; }
+      #receipt-modal { position: absolute; inset: 0; background: #fff; }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <div id="login">
+    <div class="login-card">
+      <h2>SpiceCraft POS</h2>
+      <p>Sign in to open billing counter</p>
+      <select id="role">
+        <option value="Admin">Admin / Owner</option>
+        <option value="Cashier">POS Cashier</option>
+      </select>
+      <input type="text" value="admin@spicecraft.in" placeholder="Username" />
+      <input type="password" value="1234" placeholder="PIN" />
+      <button class="btn" style="width:100%" onclick="doLogin()">Login</button>
+    </div>
+  </div>
+  <aside class="sidebar">
+    <div class="brand">SpiceCraft POS</div>
+    <button class="nav active" onclick="openTab('pos', this)">1. POS Billing</button>
+    <button class="nav" onclick="openTab('orders', this)">2. Orders & Kitchen</button>
+    <button class="nav" onclick="openTab('menu', this)">3. Food Menu</button>
+    <button class="nav" onclick="openTab('dash', this)">4. Sales Summary</button>
+    <button class="nav" style="margin-top:auto" onclick="document.getElementById('login').style.display='flex'">5. Logout</button>
+  </aside>
+  <main class="main">
+    <section id="pos" class="screen active">
+      <div class="pos-wrap">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <h3>Tap Items to Bill</h3>
+            <select id="table" style="width:180px; margin:0;">
+              <option>Table 1 (Dine-In)</option>
+              <option>Table 2 (Dine-In)</option>
+              <option>Table 3 (Dine-In)</option>
+              <option>Takeaway / Parcel</option>
+            </select>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="search-box" placeholder="Search dish..." oninput="renderMenu()" />
+            <label class="veg-toggle">
+              <input type="checkbox" id="veg-only" onchange="renderMenu()" /> Veg Only
+            </label>
+          </div>
+          <div class="dishes" id="dish-grid"></div>
+        </div>
+        <div class="card">
+          <h3>Current Order Bill</h3>
+          <div id="cart" style="margin:12px 0; min-height:140px;"></div>
+          <div class="row"><span>Subtotal</span><span id="sub">₹0.00</span></div>
+          <div class="row">
+            <span>Discount (%)</span>
+            <input type="number" id="disc" value="0" min="0" max="100" style="width:70px; margin:0; padding:4px 8px; text-align:right;" oninput="renderCart()" />
+          </div>
+          <div class="row" style="color:var(--muted); font-size:13px;"><span>CGST (2.5%) + SGST (2.5%)</span><span id="gst">₹0.00</span></div>
+          <div class="row" style="font-weight:700; font-size:18px; border:none;"><span>Grand Total</span><span id="tot">₹0.00</span></div>
+          <select id="pay-mode" style="margin-top:8px;">
+            <option>UPI / QR Code</option>
+            <option>Cash</option>
+            <option>Card</option>
+          </select>
+          <button class="btn btn-green" style="width:100%;" onclick="checkout()">Generate Bill & Send KOT</button>
+        </div>
+      </div>
+    </section>
+    <section id="orders" class="screen">
+      <div class="card">
+        <h3>Live Kitchen Orders (KOT) & Saved Bills</h3>
+        <table>
+          <thead><tr><th>Bill #</th><th>Time</th><th>Table</th><th>Items & Notes</th><th>Total</th><th>Payment</th><th>Kitchen Status</th></tr></thead>
+          <tbody id="order-list"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="menu" class="screen">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>Food Menu Catalog</h3>
+          <button class="btn" onclick="addDish()">+ Add New Dish</button>
+        </div>
+        <table>
+          <thead><tr><th>Dish Name</th><th>Type</th><th>Category</th><th>Price (₹)</th></tr></thead>
+          <tbody id="menu-list"></tbody>
+        </table>
+      </div>
+    </section>
+    <section id="dash" class="screen">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <h3>Today's Sales Summary (<span id="active-role">Admin</span>)</h3>
+          <button class="btn btn-outline" onclick="exportCSV()">Export Excel (CSV)</button>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px,1fr)); gap:16px; margin-top:14px;">
+          <div class="card" style="margin:0;"><small style="color:var(--muted)">Total Revenue</small><h2 id="rev" style="margin-top:6px;">₹0.00</h2></div>
+          <div class="card" style="margin:0;"><small style="color:var(--muted)">Total Bills</small><h2 id="cnt" style="margin-top:6px;">0</h2></div>
+        </div>
+      </div>
+    </section>
+  </main>
+  <div id="receipt-modal">
+    <div class="receipt">
+      <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:8px; margin-bottom:8px;">
+        <strong>SPICECRAFT KITCHEN</strong><br>
+        Indiranagar, Bengaluru<br>
+        GSTIN: 29AABCS1429B1Z5
+      </div>
+      <div id="receipt-body"></div>
+      <div class="no-print" style="display:flex; gap:8px; margin-top:14px;">
+        <button class="btn" style="flex:1" onclick="window.print()">Print</button>
+        <button class="btn btn-outline" style="flex:1" onclick="document.getElementById('receipt-modal').style.display='none'">Close</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const menu = [
+      { name: "Paneer Butter Masala", cat: "Main Course", price: 280, veg: true },
+      { name: "Chicken Dum Biryani", cat: "Biryani", price: 340, veg: false },
+      { name: "Garlic Naan", cat: "Breads", price: 65, veg: true },
+      { name: "Masala Dosa", cat: "South Indian", price: 120, veg: true },
+      { name: "Egg Fried Rice", cat: "Chinese", price: 210, veg: false },
+      { name: "Paneer Tikka", cat: "Starters", price: 250, veg: true },
+      { name: "Dal Makhani", cat: "Main Course", price: 230, veg: true },
+      { name: "Masala Chaas", cat: "Beverages", price: 70, veg: true }
+    ];
+    let cart = [];
+    let orders = [];
+    function doLogin() {
+      document.getElementById('active-role').innerText = document.getElementById('role').value;
+      document.getElementById('login').style.display = 'none';
+    }
+    function openTab(id, btn) {
+      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      document.querySelectorAll('.nav').forEach(n => n.classList.remove('active'));
+      btn.classList.add('active');
+    }
+    function renderMenu() {
+      const q = document.getElementById('search-box').value.toLowerCase();
+      const vegOnly = document.getElementById('veg-only').checked;
+      const filtered = menu.filter(m => m.name.toLowerCase().includes(q) && (!vegOnly || m.veg));
+      document.getElementById('dish-grid').innerHTML = filtered.map(m => {
+        const realIdx = menu.indexOf(m);
+        return `<div class="dish" onclick="addCart(${realIdx})"><small><span class="dot ${m.veg ? 'veg' : 'nonveg'}"></span>${m.cat}</small><h4>${m.name}</h4><span>₹${m.price}</span></div>`;
+      }).join('');
+      document.getElementById('menu-list').innerHTML = menu.map(m => `<tr><td>${m.name}</td><td><span class="dot ${m.veg ? 'veg' : 'nonveg'}"></span>${m.veg ? 'Veg' : 'Non-Veg'}</td><td>${m.cat}</td><td>₹${m.price}</td></tr>`).join('');
+    }
+    function addDish() {
+      const name = prompt("Enter Dish Name:");
+      const cat = prompt("Enter Category (e.g., Starters, Main Course):") || "Specials";
+      const price = Number(prompt("Enter Price (₹):"));
+      const veg = confirm("Click OK for VEG, or Cancel for NON-VEG");
+      if (name && price > 0) { menu.push({ name, cat, price, veg }); renderMenu(); }
+    }
+    function addCart(i) {
+      const found = cart.find(c => c.name === menu[i].name);
+      if (found) found.qty++; else cart.push({ ...menu[i], qty: 1, note: "" });
+      renderCart();
+    }
+    function addNote(i) {
+      const note = prompt("Kitchen instruction (e.g., Less spicy, No onion):", cart[i].note);
+      if (note !== null) { cart[i].note = note.trim(); renderCart(); }
+    }
+    function changeQty(i, delta) {
+      cart[i].qty += delta;
+      if (cart[i].qty <= 0) cart.splice(i, 1);
+      renderCart();
+    }
+    function renderCart() {
+      document.getElementById('cart').innerHTML = cart.map((c, i) => `
+        <div class="row">
+          <div>
+            <strong>${c.name}</strong> <button class="btn btn-outline btn-sm" onclick="addNote(${i})">+ Note</button><br>
+            <small>₹${c.price} × ${c.qty} ${c.note ? `<em style="color:var(--primary)">(${c.note})</em>` : ''}</small>
+          </div>
+          <div>
+            <button class="btn btn-outline btn-sm" onclick="changeQty(${i},-1)">-</button>
+            <button class="btn btn-outline btn-sm" onclick="changeQty(${i},1)">+</button>
+          </div>
+        </div>`).join('') || '<p style="color:var(--muted); margin-top:20px;">Tap a dish on the left to add...</p>';
+      const sub = cart.reduce((s, c) => s + c.price * c.qty, 0);
+      const discPct = Math.min(100, Math.max(0, Number(document.getElementById('disc').value) || 0));
+      const afterDisc = sub - (sub * discPct / 100);
+      const gst = afterDisc * 0.05;
+      document.getElementById('sub').innerText = '₹' + sub.toFixed(2);
+      document.getElementById('gst').innerText = '₹' + gst.toFixed(2);
+      document.getElementById('tot').innerText = '₹' + (afterDisc + gst).toFixed(2);
+    }
+    function checkout() {
+      if (!cart.length) return alert("Please add items to the bill first.");
+      const table = document.getElementById('table').value;
+      const mode = document.getElementById('pay-mode').value;
+      const sub = cart.reduce((s, c) => s + c.price * c.qty, 0);
+      const discPct = Math.min(100, Math.max(0, Number(document.getElementById('disc').value) || 0));
+      const discAmt = +(sub * discPct / 100).toFixed(2);
+      const afterDisc = sub - discAmt;
+      const gst = +(afterDisc * 0.05).toFixed(2);
+      const total = +(afterDisc + gst).toFixed(2);
+      const itemsText = cart.map(c => `${c.qty}x ${c.name}${c.note ? ' [' + c.note + ']' : ''}`).join(', ');
+      const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const bill = { id: '#' + (101 + orders.length), time, table, items: itemsText, total, mode, status: 'Preparing' };
+      orders.unshift(bill);
+      fetch('/api/orders', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bill)
+      }).catch(() => {});
+      const upiUrl = encodeURIComponent(`upi://pay?pa=spicecraft@upi&pn=SpiceCraft&am=${total.toFixed(2)}&cu=INR`);
+      const qrHtml = mode.includes('UPI')
+        ? `<div style="text-align:center; margin-top:10px;"><img src="https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${upiUrl}" alt="UPI QR" /><br><small>Scan to Pay ₹${total.toFixed(2)}</small></div>`
+        : '';
+      document.getElementById('receipt-body').innerHTML = `
+        <div>Bill: ${bill.id} | ${bill.time} | ${bill.table}</div>
+        <div>Mode: ${bill.mode}</div>
+        <hr style="margin:8px 0; border-top:1px dashed #000;">
+        ${cart.map(c => `<div style="display:flex;justify-content:space-between;"><span>${c.qty}x ${c.name}</span><span>₹${(c.price*c.qty).toFixed(2)}</span></div>`).join('')}
+        <hr style="margin:8px 0; border-top:1px dashed #000;">
+        <div style="display:flex;justify-content:space-between;"><span>Subtotal</span><span>₹${sub.toFixed(2)}</span></div>
+        ${discAmt > 0 ? `<div style="display:flex;justify-content:space-between;"><span>Discount (${discPct}%)</span><span>-₹${discAmt.toFixed(2)}</span></div>` : ''}
+        <div style="display:flex;justify-content:space-between;"><span>CGST (2.5%) + SGST (2.5%)</span><span>₹${gst.toFixed(2)}</span></div>
+        <div style="display:flex;justify-content:space-between;font-weight:bold;margin-top:6px;"><span>GRAND TOTAL</span><span>₹${total.toFixed(2)}</span></div>
+        ${qrHtml}
+      `;
+      document.getElementById('receipt-modal').style.display = 'flex';
+      cart = [];
+      document.getElementById('disc').value = 0;
+      renderCart();
+      renderOrders();
+    }
+    function renderOrders() {
+      document.getElementById('order-list').innerHTML = orders.map((o, i) => `
+        <tr>
+          <td><strong>${o.id}</strong></td>
+          <td>${o.time || '-'}</td>
+          <td>${o.table}</td>
+          <td>${o.items}</td>
+          <td>₹${Number(o.total).toFixed(2)}</td>
+          <td>${o.mode}</td>
+          <td><button class="btn btn-sm ${o.status === 'Ready' ? 'btn-green' : ''}" onclick="orders[${i}].status='Ready';renderOrders()">${o.status}</button></td>
+        </tr>`).join('');
+      document.getElementById('cnt').innerText = orders.length;
+      document.getElementById('rev').innerText = '₹' + orders.reduce((s, o) => s + Number(o.total), 0).toFixed(2);
+    }
+    function exportCSV() {
+      if (!orders.length) return alert("No bills to export yet.");
+      const header = "Bill_ID,Time,Table,Items,Total_INR,Payment_Mode,Status\n";
+      const rows = orders.map(o => `"${o.id}","${o.time}","${o.table}","${o.items}",${o.total},"${o.mode}","${o.status}"`).join("\n");
+      const blob = new Blob([header + rows], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "SpiceCraft_Sales_Report.csv";
+      a.click();
+    }
+    fetch('/api/orders')
+      .then(res => res.json())
+      .then(saved => { if (Array.isArray(saved)) { orders = saved.reverse(); renderOrders(); } })
+      .catch(() => {});
+    renderMenu();
+    renderCart();
+  </script>
+</body>
+</html>
