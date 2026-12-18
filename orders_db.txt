@@ -1,0 +1,3 @@
+{"id":"#101","time":"10:19 PM","table":"Table 1 (Dine-In)","items":"1x Paneer Tikka","total":262.5,"mode":"UPI / QR Code","status":"Preparing"}
+{"id":"#102","time":"10:28 PM","table":"Table 1 (Dine-In)","items":"3x Chicken Dum Biryani","total":1071,"mode":"UPI / QR Code","status":"Preparing"}
+{"id":"#103","time":"10:41 PM","table":"Table 1 (Dine-In)","items":"1x Garlic Naan","total":68.25,"mode":"UPI / QR Code","status":"Preparing"}

@@ -22,7 +22,6 @@ public class SimplePOS {
             Files.createFile(DB_FILE);
         }
 
-        // Read cloud PORT if available, otherwise default to 8080 locally
         int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
 
@@ -46,31 +45,40 @@ public class SimplePOS {
                         .stream()
                         .filter(line -> !line.isBlank())
                         .collect(Collectors.toList());
-                sendJson(exchange, "[" + String.join(",", lines) + "]");
+                String jsonArray = "[" + String.join(",", lines) + "]";
+                sendJson(exchange, jsonArray);
             } else if ("POST".equalsIgnoreCase(method)) {
                 String billJson = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8).trim();
                 Files.writeString(DB_FILE, billJson + System.lineSeparator(), StandardCharsets.UTF_8, StandardOpenOption.APPEND);
-                System.out.println("[NEW BILL SAVED] " + billJson);
+                System.out.println("\n[NEW BILL SAVED] " + billJson);
                 sendJson(exchange, "{\"status\":\"saved\"}");
             }
         });
 
         server.setExecutor(null);
         server.start();
-        System.out.println("SpiceCraft POS running on port " + port);
 
-        // Only listen for terminal commands when running interactively on your PC
+        System.out.println("====================================================");
+        System.out.println("SpiceCraft POS running at http://localhost:" + port);
+        System.out.println("Database file: " + DB_FILE.toAbsolutePath());
+        System.out.println("Terminal commands: 'show' | 'clear' | 'exit'");
+        System.out.println("====================================================");
+
         if (System.console() != null) {
             try (Scanner scanner = new Scanner(System.in)) {
                 while (scanner.hasNextLine()) {
                     String cmd = scanner.nextLine().trim().toLowerCase();
                     if ("show".equals(cmd)) {
-                        Files.readAllLines(DB_FILE, StandardCharsets.UTF_8).forEach(System.out::println);
+                        List<String> rows = Files.readAllLines(DB_FILE, StandardCharsets.UTF_8);
+                        System.out.println("\n--- SAVED BILLS (" + rows.size() + ") ---");
+                        rows.forEach(r -> System.out.println("• " + r));
+                        System.out.println("--------------------------\n");
                     } else if ("clear".equals(cmd)) {
                         Files.writeString(DB_FILE, "", StandardCharsets.UTF_8);
                         System.out.println("Database cleared.");
                     } else if ("exit".equals(cmd)) {
                         server.stop(0);
+                        System.out.println("Server stopped.");
                         break;
                     }
                 }

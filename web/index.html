@@ -28,6 +28,7 @@
     }
     .login-card h2 { color: var(--primary); margin-bottom: 6px; }
     .login-card p { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    #login-err { color: #dc2626; font-size: 13px; margin-bottom: 10px; min-height: 18px; }
     input, select {
       width: 100%; padding: 9px 12px; margin-bottom: 10px;
       border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
@@ -55,6 +56,7 @@
     }
     .btn:hover { background: var(--primary-dark); }
     .btn-green { background: var(--green); }
+    .btn-green:hover { background: #15803d; }
     .btn-sm { padding: 4px 9px; font-size: 12px; }
     .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
     .pos-wrap { display: grid; grid-template-columns: 1.55fr 1fr; gap: 18px; }
@@ -64,7 +66,7 @@
     .veg-toggle input { width: auto; margin: 0; }
     .dishes { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 12px; margin-top: 12px; }
     .dish {
-      border: 1px solid var(--border); border-radius: 10px; padding: 13px;
+      border: 1px solid var(--border); border-radius: 10px; padding: 14px 12px;
       text-align: center; cursor: pointer; background: #fff; transition: 0.15s;
     }
     .dish:hover { border-color: var(--primary); transform: translateY(-2px); }
@@ -72,7 +74,7 @@
     .veg { background: #16a34a; }
     .nonveg { background: #dc2626; }
     .dish small { color: var(--muted); font-size: 11px; }
-    .dish h4 { margin: 5px 0; font-size: 14px; }
+    .dish h4 { margin: 6px 0; font-size: 14px; }
     .dish span { color: var(--primary); font-weight: 700; }
     .row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px dashed var(--border); font-size: 14px; }
     table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
@@ -100,26 +102,29 @@
 </head>
 <body>
   <div id="login">
-    <div class="login-card">
+    <form class="login-card" onsubmit="doLogin(event)">
       <h2>SpiceCraft POS</h2>
-      <p>Sign in to open billing counter</p>
-      <select id="role">
+      <p>Sign in to open the billing counter</p>
+      <select id="role" onchange="syncPin()">
         <option value="Admin">Admin / Owner</option>
         <option value="Cashier">POS Cashier</option>
       </select>
-      <input type="text" value="admin@spicecraft.in" placeholder="Username" />
-      <input type="password" value="1234" placeholder="PIN" />
-      <button class="btn" style="width:100%" onclick="doLogin()">Login</button>
-    </div>
+      <input type="text" id="username" value="admin@spicecraft.in" placeholder="Username" required />
+      <input type="password" id="pin" value="" placeholder="Enter PIN" autocomplete="off" required />
+      <div id="login-err"></div>
+      <button type="submit" class="btn" style="width:100%">Login</button>
+    </form>
   </div>
+
   <aside class="sidebar">
     <div class="brand">SpiceCraft POS</div>
-    <button class="nav active" onclick="openTab('pos', this)">1. POS Billing</button>
-    <button class="nav" onclick="openTab('orders', this)">2. Orders & Kitchen</button>
-    <button class="nav" onclick="openTab('menu', this)">3. Food Menu</button>
-    <button class="nav" onclick="openTab('dash', this)">4. Sales Summary</button>
-    <button class="nav" style="margin-top:auto" onclick="document.getElementById('login').style.display='flex'">5. Logout</button>
+    <button class="nav active" id="nav-pos" onclick="openTab('pos', this)">1. POS Billing</button>
+    <button class="nav" id="nav-orders" onclick="openTab('orders', this)">2. Orders & Kitchen</button>
+    <button class="nav" id="nav-menu" onclick="openTab('menu', this)">3. Food Menu</button>
+    <button class="nav" id="nav-dash" onclick="openTab('dash', this)">4. Sales Summary</button>
+    <button class="nav" style="margin-top:auto" onclick="doLogout()">5. Logout</button>
   </aside>
+
   <main class="main">
     <section id="pos" class="screen active">
       <div class="pos-wrap">
@@ -160,6 +165,7 @@
         </div>
       </div>
     </section>
+
     <section id="orders" class="screen">
       <div class="card">
         <h3>Live Kitchen Orders (KOT) & Saved Bills</h3>
@@ -169,6 +175,7 @@
         </table>
       </div>
     </section>
+
     <section id="menu" class="screen">
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -181,6 +188,7 @@
         </table>
       </div>
     </section>
+
     <section id="dash" class="screen">
       <div class="card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -194,6 +202,7 @@
       </div>
     </section>
   </main>
+
   <div id="receipt-modal">
     <div class="receipt">
       <div style="text-align:center; border-bottom:1px dashed #000; padding-bottom:8px; margin-bottom:8px;">
@@ -208,6 +217,7 @@
       </div>
     </div>
   </div>
+
   <script>
     const menu = [
       { name: "Paneer Butter Masala", cat: "Main Course", price: 280, veg: true },
@@ -219,28 +229,71 @@
       { name: "Dal Makhani", cat: "Main Course", price: 230, veg: true },
       { name: "Masala Chaas", cat: "Beverages", price: 70, veg: true }
     ];
+
     let cart = [];
     let orders = [];
-    function doLogin() {
-      document.getElementById('active-role').innerText = document.getElementById('role').value;
+
+    function syncPin() {
+      const role = document.getElementById('role').value;
+      document.getElementById('pin').value = '';
+      document.getElementById('username').value = role === 'Admin' ? 'admin@spicecraft.in' : 'cashier@spicecraft.in';
+      document.getElementById('login-err').innerText = '';
+    }
+
+    function doLogin(event) {
+      if (event) event.preventDefault();
+      const role = document.getElementById('role').value;
+      const pin = document.getElementById('pin').value.trim();
+      const err = document.getElementById('login-err');
+
+      const expectedPin = role === 'Admin' ? '1234' : '5678';
+      if (pin !== expectedPin) {
+        err.innerText = `Invalid PIN for ${role}. Please try again.`;
+        document.getElementById('pin').value = '';
+        return;
+      }
+
+      err.innerText = '';
+      document.getElementById('active-role').innerText = role;
+
+      const isAdmin = role === 'Admin';
+      document.getElementById('nav-menu').style.display = isAdmin ? 'block' : 'none';
+      document.getElementById('nav-dash').style.display = isAdmin ? 'block' : 'none';
+
+      openTab('pos', document.getElementById('nav-pos'));
       document.getElementById('login').style.display = 'none';
     }
+
+    function doLogout() {
+      syncPin();
+      document.getElementById('login').style.display = 'flex';
+    }
+
     function openTab(id, btn) {
       document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
       document.getElementById(id).classList.add('active');
       document.querySelectorAll('.nav').forEach(n => n.classList.remove('active'));
       btn.classList.add('active');
     }
+
     function renderMenu() {
       const q = document.getElementById('search-box').value.toLowerCase();
       const vegOnly = document.getElementById('veg-only').checked;
       const filtered = menu.filter(m => m.name.toLowerCase().includes(q) && (!vegOnly || m.veg));
       document.getElementById('dish-grid').innerHTML = filtered.map(m => {
         const realIdx = menu.indexOf(m);
-        return `<div class="dish" onclick="addCart(${realIdx})"><small><span class="dot ${m.veg ? 'veg' : 'nonveg'}"></span>${m.cat}</small><h4>${m.name}</h4><span>₹${m.price}</span></div>`;
+        return `
+          <div class="dish" onclick="addCart(${realIdx})">
+            <small><span class="dot ${m.veg ? 'veg' : 'nonveg'}"></span>${m.cat}</small>
+            <h4>${m.name}</h4>
+            <span>₹${m.price}</span>
+          </div>`;
       }).join('');
-      document.getElementById('menu-list').innerHTML = menu.map(m => `<tr><td>${m.name}</td><td><span class="dot ${m.veg ? 'veg' : 'nonveg'}"></span>${m.veg ? 'Veg' : 'Non-Veg'}</td><td>${m.cat}</td><td>₹${m.price}</td></tr>`).join('');
+      document.getElementById('menu-list').innerHTML = menu.map(m =>
+        `<tr><td>${m.name}</td><td><span class="dot ${m.veg ? 'veg' : 'nonveg'}"></span>${m.veg ? 'Veg' : 'Non-Veg'}</td><td>${m.cat}</td><td>₹${m.price}</td></tr>`
+      ).join('');
     }
+
     function addDish() {
       const name = prompt("Enter Dish Name:");
       const cat = prompt("Enter Category (e.g., Starters, Main Course):") || "Specials";
@@ -248,20 +301,24 @@
       const veg = confirm("Click OK for VEG, or Cancel for NON-VEG");
       if (name && price > 0) { menu.push({ name, cat, price, veg }); renderMenu(); }
     }
+
     function addCart(i) {
       const found = cart.find(c => c.name === menu[i].name);
       if (found) found.qty++; else cart.push({ ...menu[i], qty: 1, note: "" });
       renderCart();
     }
+
     function addNote(i) {
       const note = prompt("Kitchen instruction (e.g., Less spicy, No onion):", cart[i].note);
       if (note !== null) { cart[i].note = note.trim(); renderCart(); }
     }
+
     function changeQty(i, delta) {
       cart[i].qty += delta;
       if (cart[i].qty <= 0) cart.splice(i, 1);
       renderCart();
     }
+
     function renderCart() {
       document.getElementById('cart').innerHTML = cart.map((c, i) => `
         <div class="row">
@@ -282,6 +339,7 @@
       document.getElementById('gst').innerText = '₹' + gst.toFixed(2);
       document.getElementById('tot').innerText = '₹' + (afterDisc + gst).toFixed(2);
     }
+
     function checkout() {
       if (!cart.length) return alert("Please add items to the bill first.");
       const table = document.getElementById('table').value;
@@ -323,6 +381,7 @@
       renderCart();
       renderOrders();
     }
+
     function renderOrders() {
       document.getElementById('order-list').innerHTML = orders.map((o, i) => `
         <tr>
@@ -337,6 +396,7 @@
       document.getElementById('cnt').innerText = orders.length;
       document.getElementById('rev').innerText = '₹' + orders.reduce((s, o) => s + Number(o.total), 0).toFixed(2);
     }
+
     function exportCSV() {
       if (!orders.length) return alert("No bills to export yet.");
       const header = "Bill_ID,Time,Table,Items,Total_INR,Payment_Mode,Status\n";
@@ -347,6 +407,7 @@
       a.download = "SpiceCraft_Sales_Report.csv";
       a.click();
     }
+
     fetch('/api/orders')
       .then(res => res.json())
       .then(saved => { if (Array.isArray(saved)) { orders = saved.reverse(); renderOrders(); } })
